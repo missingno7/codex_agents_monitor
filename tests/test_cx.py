@@ -168,6 +168,22 @@ class CxTest(unittest.TestCase):
         self.assertEqual(os.path.normcase(rec["cwd"]), os.path.normcase(self.work))
         self.assertIn("m-explicit", rec["argv"])
 
+    # -- Windows sandbox flavour --------------------------------------------------------------------------
+    def test_windows_sandbox_defaults_to_unelevated(self):
+        code, out = self.cx("-n", "s1", CX_WIN_SANDBOX="")
+        self.assertEqual(code, 0, out)
+        self.assertIn('windows.sandbox="unelevated"', self.called_with()["argv"])
+
+    def test_windows_sandbox_from_env_flag_and_config(self):
+        self.cx("-n", "s2", CX_WIN_SANDBOX="elevated")
+        self.assertIn('windows.sandbox="elevated"', self.called_with()["argv"])
+        self.cx("-n", "s3", "--win-sandbox", "unelevated", CX_WIN_SANDBOX="elevated")  # flag beats env
+        self.assertIn('windows.sandbox="unelevated"', self.called_with()["argv"])
+        self.cx("-n", "s4", "--win-sandbox", "config")
+        self.assertFalse(any("windows.sandbox" in x for x in self.called_with()["argv"]))
+        self.cx("-n", "s5", "--resume", "sid-x", FAKE_SID="sid-x", CX_WIN_SANDBOX="")  # resume too
+        self.assertIn('windows.sandbox="unelevated"', self.called_with()["argv"])
+
     def test_missing_directory_fails_before_starting(self):
         code, out = self.cx("-n", "w7", "-C", os.path.join(self.dir, "nope"))
         self.assertEqual(code, 1)

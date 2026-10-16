@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """cx: run one Codex worker the way a supervising agent needs it.
 
-    cx run [-n NAME] [-C DIR] [-m MODEL] [-e EFFORT] [-s SANDBOX] [--resume SESSION] [PROMPT | < prompt]
+    cx run [-n NAME] [-C DIR] [-m MODEL] [-e EFFORT] [-s SANDBOX] [--win-sandbox MODE] [--resume SESSION]
+           [PROMPT | < prompt]
     cx ps
 
 `cx run` blocks until the worker finishes.  It prints a `started · session ID` line as soon as Codex has
@@ -146,6 +147,9 @@ def error_text(err):
     return msg
 
 
+WIN_SANDBOXES = ["unelevated", "elevated", "config"]
+
+
 def cmd_run(a):
     prompt = " ".join(a.prompt) if a.prompt else sys.stdin.buffer.read().decode("utf-8", "replace")
     if not prompt.strip():
@@ -165,6 +169,14 @@ def cmd_run(a):
         common += ["-m", a.model]
     if a.effort:
         common += ["-c", f'model_reasoning_effort="{a.effort}"']
+    # Windows sandbox flavour.  "elevated" (separate sandbox users) re-runs setup and a command runner for every
+    # shell command; measured 15-60 s per command versus ~0.5 s for "unelevated" (restricted token, same user).
+    # Workers default to unelevated; "config" keeps whatever config.toml says.
+    win_sandbox = a.win_sandbox or os.environ.get("CX_WIN_SANDBOX") or "unelevated"
+    if win_sandbox not in WIN_SANDBOXES:
+        sys.exit(f"cx: CX_WIN_SANDBOX must be one of {', '.join(WIN_SANDBOXES)}")
+    if os.name == "nt" and win_sandbox != "config":
+        common += ["-c", f'windows.sandbox="{win_sandbox}"']
     if a.resume:  # `exec resume` has no -s/-C; the session keeps its own unless overridden via config
         if a.sandbox:
             common += ["-c", f'sandbox_mode="{a.sandbox}"']
@@ -340,6 +352,8 @@ def main():
     r.add_argument("-e", "--effort", help="model_reasoning_effort, e.g. low/medium/high/xhigh")
     r.add_argument("-s", "--sandbox", choices=["read-only", "workspace-write", "danger-full-access"],
                    help="default workspace-write (resume: the session's own)")
+    r.add_argument("--win-sandbox", choices=WIN_SANDBOXES,
+                   help="Windows sandbox flavour (default: $CX_WIN_SANDBOX or unelevated; config = config.toml)")
     r.add_argument("--resume", metavar="SESSION", help="continue an earlier worker with its full context")
     r.add_argument("prompt", nargs="*", help="prompt text (default: read stdin)")
     sub.add_parser("ps", help="one health line per running codex exec worker")

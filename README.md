@@ -31,7 +31,7 @@ file contents from the last offset rather than trusting timestamps.
 
 ## cx — Codex workers for a supervising agent
 
-    python ~/.codex-dashboard/cx.py run [-n NAME] [-C DIR] [-m MODEL] [-e EFFORT] [-s SANDBOX] [--resume SESSION] < prompt
+    python ~/.codex-dashboard/cx.py run [-n NAME] [-C DIR] [-m MODEL] [-e EFFORT] [-s SANDBOX] [--win-sandbox MODE] [--resume SESSION] < prompt
     python ~/.codex-dashboard/cx.py ps
 
 `cx run` wraps one `codex exec --json` run: it finds the Codex binary (the app's path embeds a version
@@ -40,6 +40,12 @@ hash), skips the git-repo check, disables approvals, blocks until the worker end
 `[cx] NAME · DONE|FAILED · runtime · model/effort · session ID` plus the final answer or the real error
 (exit 0/1). The header flags workers whose commands all failed (`0 of N commands succeeded`) and shows
 `ran in DIR` when Codex worked elsewhere (e.g. `-- --worktree`).
+
+On Windows, cx runs workers with `windows.sandbox="unelevated"` unless told otherwise (`--win-sandbox
+unelevated|elevated|config`, or `CX_WIN_SANDBOX`; `config` leaves config.toml's choice). The elevated sandbox
+re-runs its setup and a separate command runner for every shell command, which measured 15-60 s per command
+against ~0.5 s unelevated (Codex 0.163 alpha, 2026-10). Unelevated still confines writes to `-C`; elevated gives
+stronger read isolation (separate sandbox users) if that matters more than speed.
 
 What the outcome means — three separate things, deliberately not merged:
 * **DONE / FAILED** is Codex's own verdict on its turn: DONE only if it reported `turn.completed` (and no

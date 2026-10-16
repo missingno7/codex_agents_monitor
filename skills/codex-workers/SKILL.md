@@ -64,7 +64,8 @@ python ~/.codex-dashboard/cx.py run -n NAME -C D:/abs/repo -m MODEL -e EFFORT < 
 - After changing tooling or the environment, run one representative worker first and confirm its commands work
   before launching the fleet.
 - Invoke exactly as `python …/cx.py`, never through a shell wrapper, or cancel won't reach Codex.
-- Options: `-n NAME`, `-C DIR` (default: current dir), `-m`, `-e` (low/medium/high/xhigh), `-s SANDBOX`, and extra
+- Options: `-n NAME`, `-C DIR` (default: current dir), `-m`, `-e` (low/medium/high/xhigh), `-s SANDBOX`,
+  `--win-sandbox unelevated|elevated|config` (Windows; default `$CX_WIN_SANDBOX` or `unelevated`), and extra
   `codex exec` arguments after `--` (e.g. `-- --worktree`).
 
 ## While workers run
@@ -87,9 +88,16 @@ when something looks wrong, e.g. a worker taking far longer than its peers.
   one: `-- --worktree` (the header shows where it ran). Shared or canonical files get a single writer.
 - Workers must not leave background processes running. Say so in the brief when they start servers or long
   scripts.
-- The sandbox adds a few seconds to every command, more with many workers (measured: ~1.4 s alone, ~4.6 s at 18
-  concurrent workers). That's expected, not a reason to drop the sandbox. If even trivial commands take *minutes*
-  (e.g. `echo`), stop launching, run one small probe, and ask the user how to proceed.
+- Windows sandbox flavour: cx runs workers with `windows.sandbox="unelevated"` (restricted token, same user;
+  writes still confined to `-C`), about 0.5 s per command. `elevated` (separate sandbox users, stronger read
+  isolation) re-runs sandbox setup and a command runner for every shell command: measured 15-60 s per command with
+  a few workers (Codex 0.163 alpha), which made workers spend ~2/3 of their time waiting. `--win-sandbox config`
+  keeps config.toml's choice.
+- If trivial commands are slow (`echo` taking seconds or more), stop launching and run two small probes: one with
+  the current settings and one with `--win-sandbox unelevated`/the other flavour; compare the per-call wall times in
+  the worker's session file (`~/.codex/sessions/.../rollout-*-<session>.jsonl`, tool call -> output timestamps).
+  Elevated-sandbox details are in `~/.codex/.sandbox/sandbox.<date>.log`. Ask the user before trying
+  `danger-full-access`.
 
 ## Results, continuation, cancellation
 
