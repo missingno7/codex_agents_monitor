@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAKE = os.path.join(REPO, "tests", "fake_codex.py")
@@ -213,6 +214,63 @@ class CxTest(unittest.TestCase):
         while alive(child) and time.time() < deadline:
             time.sleep(0.2)
         self.assertFalse(alive(child), "the worker's grandchild outlived cx")
+
+
+@unittest.skipUnless(os.name == "nt", "the Codex app's install locations are Windows-specific")
+class FindCodexTest(unittest.TestCase):
+    """Which binary cx picks when the Codex app left copies in both of its install locations."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.program_files = os.path.join(self.tmp.name, "Program Files")
+        self.local = os.path.join(self.tmp.name, "Local")
+        self.env = {"ProgramW6432": self.program_files, "ProgramFiles": self.program_files,
+                    "LOCALAPPDATA": self.local, "PATH": ""}
+        sys.path.insert(0, REPO)
+        import cx
+        self.cx = cx
+
+    def tearDown(self):
+        sys.path.remove(REPO)
+        self.tmp.cleanup()
+
+    def binary(self, *parts, age):
+        path = os.path.join(*parts, "codex.exe")
+        os.makedirs(os.path.dirname(path))
+        open(path, "w").close()
+        stamp = time.time() - age
+        os.utime(path, (stamp, stamp))
+        return path
+
+    def packaged(self, version, age):
+        return self.binary(self.program_files, "WindowsApps", f"OpenAI.Codex_{version}_x64__2p2nqsd0c76g0",
+                           "app", "resources", age=age)
+
+    def legacy(self, name, age):
+        return self.binary(self.local, "OpenAI", "Codex", "bin", name, age=age)
+
+    def find(self, **extra):
+        with unittest.mock.patch.dict(os.environ, dict(self.env, **extra), clear=True):
+            return self.cx.find_codex()
+
+    def test_packaged_app_wins_over_a_stale_legacy_copy(self):
+        self.legacy("f71a721e0e6193a9", age=3_000_000)
+        newest = self.packaged("26.1209.2770.0", age=100)
+        self.packaged("26.1101.1.0", age=1_000_000)
+        self.assertEqual(self.find(), newest)
+
+    def test_legacy_copy_is_used_when_it_is_the_newer_or_the_only_one(self):
+        self.packaged("26.1101.1.0", age=1_000_000)
+        newer = self.legacy("8dbccda2214d0643", age=100)
+        self.assertEqual(self.find(), newer)
+
+    def test_codex_bin_overrides_everything(self):
+        self.packaged("26.1209.2770.0", age=100)
+        self.assertEqual(self.find(CODEX_BIN=r"X:\elsewhere\codex.exe"), r"X:\elsewhere\codex.exe")
+
+    def test_nothing_found_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            self.find()
 
 
 if __name__ == "__main__":

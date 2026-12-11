@@ -34,8 +34,8 @@ file contents from the last offset rather than trusting timestamps.
     python ~/.codex-dashboard/cx.py run [-n NAME] [-C DIR] [-m MODEL] [-e EFFORT] [-s SANDBOX] [--win-sandbox MODE] [--resume SESSION] < prompt
     python ~/.codex-dashboard/cx.py ps
 
-`cx run` wraps one `codex exec --json` run: it finds the Codex binary (the app's path embeds a version
-hash), skips the git-repo check, disables approvals, blocks until the worker ends and prints
+`cx run` wraps one `codex exec --json` run: it finds the Codex binary (the most recently written one in the
+Codex app's install locations, packaged or legacy; `CODEX_BIN` overrides), skips the git-repo check, disables approvals, blocks until the worker ends and prints
 `[cx] NAME · started · session ID` as soon as the session exists, then
 `[cx] NAME · DONE|FAILED · runtime · model/effort · session ID` plus the final answer or the real error
 (exit 0/1). The header flags workers whose commands all failed (`0 of N commands succeeded`) and shows

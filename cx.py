@@ -31,12 +31,22 @@ EXIT_GRACE = 20  # seconds codex may linger after reporting its turn finished be
 
 
 def find_codex():
-    """The Codex CLI binary.  Not reliably on PATH on this machine, and its path embeds a version
-    hash that changes with Codex app updates, so resolve it at every call."""
+    """The Codex CLI binary.  Not reliably on PATH on this machine, and its path embeds a version that
+    changes with Codex app updates, so resolve it at every call.
+
+    The Codex app has shipped its CLI in two places: inside the packaged app
+    (Program Files\\WindowsApps\\OpenAI.Codex_<version>_...\\app\\resources) and, before that, under
+    %LOCALAPPDATA%\\OpenAI\\Codex\\bin\\<hash>.  Moving to the packaged app left the old copy behind, and an
+    old CLI refuses models the account does have (2026-12: 0.167 answered "not supported when using Codex
+    with a ChatGPT account" for a model 0.177 runs).  So take the most recently written binary of both."""
     if os.environ.get("CODEX_BIN"):
         return os.environ["CODEX_BIN"]
-    if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
-        app_bins = glob.glob(os.path.join(os.environ["LOCALAPPDATA"], "OpenAI", "Codex", "bin", "*", "codex.exe"))
+    if os.name == "nt":
+        patterns = [os.path.join(os.environ[var], "WindowsApps", "OpenAI.Codex_*", "app", "resources", "codex.exe")
+                    for var in ("ProgramW6432", "ProgramFiles") if os.environ.get(var)]
+        if os.environ.get("LOCALAPPDATA"):
+            patterns.append(os.path.join(os.environ["LOCALAPPDATA"], "OpenAI", "Codex", "bin", "*", "codex.exe"))
+        app_bins = {path for pattern in patterns for path in glob.glob(pattern)}
         if app_bins:
             return max(app_bins, key=os.path.getmtime)
     found = shutil.which("codex")
